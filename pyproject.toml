@@ -46,3 +46,4 @@ dev = [
 weather-fetch = "backend.src.api_fetchers.weather:main"
 calendar-fetch = "backend.src.api_fetchers.calendar:main"
 sports-fetch = "backend.src.api_fetchers.sports:main"
+wotd-fetch = "backend.src.api_fetchers.wotd:main"
