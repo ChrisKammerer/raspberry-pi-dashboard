@@ -10,6 +10,8 @@ from backend.src.db_utils import init_db, upsert_cache
 
 
 class CalendarFetcher(BaseFetcher):
+    CACHE_TTL_MINUTES = 60
+
     def __init__(self) -> None:
         super().__init__()
         self.creds_path = self.get_env("GOOGLE_CREDENTIALS_PATH", required=True)
@@ -22,7 +24,7 @@ class CalendarFetcher(BaseFetcher):
         events = self.get_calendar_events(creds, self.calendar_id)
         parsed_events = self.parse_calendar_events(events)
         updated_at = self.now_utc()
-        expires_at = self.expires_at(60)  # Cache for 60 minutes
+        expires_at = self.expires_at(self.CACHE_TTL_MINUTES)
 
         upsert_cache("calendar_events", parsed_events, updated_at, expires_at)
 

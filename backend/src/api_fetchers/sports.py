@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from backend.config import TIMEZONE_OFFSET
 
 class SportsFetcher(BaseFetcher):
-    CACHE_TTL_MINUTES = 30
+    CACHE_TTL_MINUTES = 20
     TEAM_ID = "16" # Cubs
 
     
