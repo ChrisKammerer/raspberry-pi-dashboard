@@ -17,10 +17,18 @@ class WOTDFetcher(BaseFetcher):
         params = {"api_key": self.api_key}
         response = requests.get(self.BASE_URL, params=params).json()
 
+        data = {
+            "word": response.get("word", ""),
+            "definition": response.get("definitions", [{}])[0].get("text", ""),
+            "part_of_speech": response.get("definitions", [{}])[0].get("partOfSpeech", ""),
+            "example": response.get("examples", [{}])[0].get("text", ""),
+            "example_source": response.get("examples", [{}])[0].get("title", ""),
+        }
+
         updated_at = self.now_utc()
         expires_at = self.expires_at(self.CACHE_TTL_MINUTES)
 
-        upsert_cache("wotd", response, updated_at, expires_at)
+        upsert_cache("wotd", data, updated_at, expires_at)
 
 def main() -> None:
     WOTDFetcher().update_wotd()
