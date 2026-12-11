@@ -106,6 +106,10 @@ TIME_ZONE = env("DASHBOARD_TIMEZONE", "America/Chicago")  # default for new dash
 USE_I18N = False
 USE_TZ = True
 
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "messages"
+LOGOUT_REDIRECT_URL = "login"
+
 STATIC_URL = "static/"
 STATIC_ROOT = Path(env("DASHBOARD_STATIC_ROOT", str(BASE_DIR / "staticfiles")))
 

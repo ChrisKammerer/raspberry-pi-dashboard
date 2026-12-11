@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 from dashboard.cache import get_cache
 from dashboard.models import Dashboard, Message
-from dashboard.render.fonts import font
+from dashboard.render.fonts import drawable, font
 
 BLACK, WHITE = 0, 1
 MARGIN = 16
@@ -154,15 +154,16 @@ def _draw_message(draw, x, y, w, y_max, message: Message | None, tz) -> int:
     y = _section_title(draw, x, y, "Message", w)
     if message is None:
         return _placeholder(draw, x, y, "No messages")
-    sender = message.sender.first_name or message.sender.get_username()
-    sent = message.created_at.astimezone(tz).strftime("%a %-I:%M %p")
     meta_f = font(16, bold=True)
+    sender = drawable(message.sender.first_name or message.sender.get_username(), meta_f)
+    sent = message.created_at.astimezone(tz).strftime("%a %-I:%M %p")
+    body = drawable(message.body, font(18)) or "(emoji only, can't show on this screen)"
     draw.text((x, y), _fit(draw, f"From {sender} · {sent}", meta_f, w), font=meta_f, fill=BLACK)
     y += 28
     # Largest font at which the whole message fits; truncate only at the smallest.
     for size in (30, 26, 22, 18):
         fnt, line_h = font(size), size + 6
-        lines = _wrap(draw, message.body, fnt, w, max(1, (y_max - y) // line_h))
+        lines = _wrap(draw, body, fnt, w, max(1, (y_max - y) // line_h))
         if not lines or not lines[-1].endswith("…"):
             break
     for line in lines:

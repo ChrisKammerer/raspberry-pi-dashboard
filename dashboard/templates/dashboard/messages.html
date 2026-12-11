@@ -1,0 +1,74 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Messages · Family Dashboards{% endblock %}
+{% block content %}
+<div class="grid">
+  <section class="card">
+    <h1>Send a message</h1>
+    <form method="post" class="stack" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+      <label>{{ form.recipient.label }}
+        {{ form.recipient }}
+        {% for e in form.recipient.errors %}<span class="error">{{ e }}</span>{% endfor %}
+      </label>
+
+      <label>{{ form.body.label }}
+        {{ form.body }}
+        <span class="field-foot">
+          {% for e in form.body.errors %}<span class="error">{{ e }}</span>{% empty %}<span class="muted">{{ form.body.help_text }}</span>{% endfor %}
+          <span class="counter" data-counter-for="{{ form.body.id_for_label }}" data-max="{{ max_length }}">{{ max_length }} left</span>
+        </span>
+      </label>
+
+      <button class="primary">Send</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>On your dashboard now</h2>
+    {% if current %}
+      <div class="eink">
+        <div class="eink-bar">From {{ current.sender.first_name|default:current.sender.get_username }} · {{ current.created_at|date:"D g:i A" }}</div>
+        <p class="eink-body">{{ current.body }}</p>
+      </div>
+    {% else %}
+      <p class="muted">No messages yet. When someone sends you one, it shows on your dashboard until a newer one arrives.</p>
+    {% endif %}
+
+    {% if received %}
+      <h3>Earlier</h3>
+      <ul class="msgs">
+        {% for m in received %}
+          <li><span class="meta">{{ m.sender.first_name|default:m.sender.get_username }} · {{ m.created_at|date:"M j, g:i A" }}</span>{{ m.body }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  {% if sent %}
+  <section class="card wide">
+    <h2>You sent</h2>
+    <ul class="msgs">
+      {% for m in sent %}
+        <li><span class="meta">To {{ m.recipient.first_name|default:m.recipient.get_username }} · {{ m.created_at|date:"M j, g:i A" }}</span>{{ m.body }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+
+<script>
+  document.querySelectorAll("[data-counter-for]").forEach((counter) => {
+    const field = document.getElementById(counter.dataset.counterFor);
+    const max = Number(counter.dataset.max);
+    const update = () => {
+      const left = max - field.value.length;
+      counter.textContent = `${left} left`;
+      counter.classList.toggle("low", left <= 15);
+    };
+    field.addEventListener("input", update);
+    update();
+  });
+</script>
+{% endblock %}

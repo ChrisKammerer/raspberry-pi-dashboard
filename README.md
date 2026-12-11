@@ -22,14 +22,17 @@ Pi Zero 2 (tailnet) ── every 2 min, If-Modified-Since ─▶ /d/<token>.png 
 | --- | --- |
 | **User** | A family member (Django account). Gets a dashboard automatically. |
 | **Dashboard** | One per user: location (sets coordinates *and* time zone), optional calendar section, panel size, and a secret image token. |
-| **Message** | Sent from one user to another. A dashboard shows its newest message until a newer one arrives; sending one re-renders the recipient's image immediately. |
+| **Message** | Sent from one user to another in the web app (`/messages/`). A dashboard shows its newest message until a newer one arrives; sending one re-renders the recipient's image immediately. Emoji are dropped on the e-ink screen (the font has none). |
 | **Image URL** | `/d/<token>.png`, needs no login, so the Pi can fetch it. The token is the credential; rotate it from the admin if a Pi goes missing. |
 | **Cache** | Fetched API data, shared: weather is fetched once per distinct location (~1 km), not once per dashboard. |
 
-The admin (`/admin/`, Unfold theme) is the control panel for now: create
-users, set locations, send messages, preview each dashboard and copy its image
-URL. The family-facing web UI will build on `dashboard/services.py` and
-`dashboard/forms.py`.
+**Web app** (family, phones first): log in at `/login/`, then `/messages/` to
+send a message and see what's on your own dashboard.
+
+**Admin** (`/admin/`, Unfold theme, you): create users, set locations, preview
+each dashboard and copy its image URL. Messages are a read-only log there.
+
+Both build on `dashboard/services.py` and `dashboard/forms.py`.
 
 ## Code layout
 
@@ -38,6 +41,7 @@ URL. The family-facing web UI will build on `dashboard/services.py` and
 | `config/` | Django project settings (all from env vars) |
 | `dashboard/models.py` | Dashboard, Message, CacheEntry |
 | `dashboard/services.py` | Render, re-render on change, send message |
+| `dashboard/views.py`, `templates/`, `static/` | Web app pages and the Pi image endpoint |
 | `dashboard/forms.py` | Dashboard settings form, incl. location lookup |
 | `dashboard/fetchers/` | One fetcher per external API |
 | `dashboard/render/` | Draws a dashboard into a 1-bit image (Pillow) |
@@ -50,7 +54,7 @@ URL. The family-facing web UI will build on `dashboard/services.py` and
 cp .env-template .env.dev     # fill in API keys
 make install                  # uv sync + migrate
 uv run dashboard createsuperuser
-make run                      # http://localhost:8000/admin/
+make run                      # http://localhost:8000/ (web app), /admin/
 make fetch                    # after setting a location on a dashboard
 make test
 ```

@@ -1,9 +1,13 @@
+from django.conf import settings
+from django.contrib import messages as django_messages
+from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, HttpResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.cache import get_conditional_response
 from django.utils.http import http_date
 from django.views.decorators.http import require_safe
 
+from dashboard.forms import MessageForm
 from dashboard.models import Dashboard
 from dashboard.services import render_dashboard
 
@@ -35,3 +39,30 @@ def dashboard_image(request, token):
 
 def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
+
+
+# --- Family web app ---------------------------------------------------------
+
+
+@login_required
+def messages_page(request):
+    """Send a message, and see what's on your own dashboard."""
+    if request.method == "POST":
+        form = MessageForm(request.POST, sender=request.user)
+        if form.is_valid():
+            message = form.save()  # post_save re-renders the recipient's dashboard
+            name = message.recipient.first_name or message.recipient.get_username()
+            django_messages.success(request, f"Sent! It'll be on {name}'s dashboard within a couple of minutes.")
+            return redirect("messages")
+    else:
+        form = MessageForm(sender=request.user)
+
+    received = request.user.received_messages.select_related("sender")[:20]
+    sent = request.user.sent_messages.select_related("recipient")[:20]
+    return render(request, "dashboard/messages.html", {
+        "form": form,
+        "current": received[0] if received else None,
+        "received": received[1:],
+        "sent": sent,
+        "max_length": settings.DASHBOARD_MESSAGE_MAX_LENGTH,
+    })

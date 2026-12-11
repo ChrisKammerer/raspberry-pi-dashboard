@@ -104,29 +104,20 @@ class DashboardAdmin(ModelAdmin):
 
 @admin.register(Message)
 class MessageAdmin(ModelAdmin):
+    """Read-only log. Messages are sent from the web app (/messages/)."""
+
     list_display = ["created_at", "sender", "recipient", "body"]
     list_filter = ["recipient", "sender"]
     list_select_related = ["sender", "recipient"]
     search_fields = ["body"]
     date_hierarchy = "created_at"
+    readonly_fields = ["sender", "recipient", "body", "created_at"]
 
-    def get_fields(self, request, obj=None):
-        # Sending as yourself: the sender is the logged-in user.
-        return ["recipient", "body"] if obj is None else ["sender", "recipient", "body", "created_at"]
+    def has_add_permission(self, request):
+        return False
 
-    def get_readonly_fields(self, request, obj=None):
-        return [] if obj is None else ["sender", "recipient", "body", "created_at"]
-
-    def get_form(self, request, obj=None, **kwargs):
-        form = super().get_form(request, obj, **kwargs)
-        if obj is None:
-            form.base_fields["recipient"].queryset = User.objects.exclude(pk=request.user.pk)
-        return form
-
-    def save_model(self, request, obj, form, change):
-        if not change:
-            obj.sender = request.user
-        super().save_model(request, obj, form, change)
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 # --- Cache (read-only, for debugging fetchers) -----------------------------

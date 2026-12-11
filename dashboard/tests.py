@@ -14,7 +14,7 @@ from dashboard.cache import upsert_cache
 from dashboard.fetchers.weather import WeatherFetcher
 from dashboard.forms import DashboardSettingsForm
 from dashboard.locations import LocationNotFound, ResolvedLocation
-from dashboard.models import Dashboard, weather_cache_key
+from dashboard.models import Dashboard, Message, weather_cache_key
 from dashboard.render.dashboard import _wrap, render_image
 from dashboard.render.fonts import font
 from dashboard.services import render_dashboard, send_message
@@ -190,3 +190,58 @@ class FetchCommandTests(TempOutputMixin, TestCase):
                       for i in range(1, 4)]},
         ]}}
         self.assertEqual(len(WeatherFetcher.parse_next_hours(forecast, 3)), 3)
+
+
+class WebMessagesTests(TempOutputMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.alice, self.bob, self.carol = (self.make_user(n) for n in ("alice", "bob", "carol"))
+
+    def test_login_required(self):
+        response = self.client.get("/messages/")
+        self.assertRedirects(response, "/login/?next=/messages/")
+
+    def test_login_page_logs_in(self):
+        response = self.client.post("/login/", {"username": "alice", "password": "pw"})
+        self.assertRedirects(response, "/messages/")
+
+    def test_send_message_rerenders_recipient(self):
+        self.client.force_login(self.alice)
+        before = Dashboard.objects.get(owner=self.bob).image_hash
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post("/messages/", {"recipient": self.bob.pk, "body": "  Hi Bob!  "})
+        self.assertRedirects(response, "/messages/")
+        message = self.bob.received_messages.get()
+        self.assertEqual((message.sender, message.body), (self.alice, "Hi Bob!"))
+        self.assertNotEqual(before, Dashboard.objects.get(owner=self.bob).image_hash)
+
+    def test_cannot_send_to_self_or_too_long(self):
+        self.client.force_login(self.alice)
+        self.client.post("/messages/", {"recipient": self.alice.pk, "body": "me"})
+        self.client.post("/messages/", {"recipient": self.bob.pk, "body": "x" * 141})
+        self.client.post("/messages/", {"recipient": self.bob.pk, "body": "   "})
+        self.assertFalse(Message.objects.exists())
+
+    def test_page_shows_only_own_messages(self):
+        send_message(self.bob, self.alice, "for alice")
+        send_message(self.bob, self.carol, "for carol")
+        self.client.force_login(self.alice)
+        page = self.client.get("/messages/").content.decode()
+        self.assertIn("for alice", page)
+        self.assertNotIn("for carol", page)
+        self.assertNotIn(f'value="{self.alice.pk}"', page)  # can't pick yourself
+
+    def test_admin_cannot_add_messages(self):
+        admin_user = User.objects.create_superuser("root", password="pw")
+        self.client.force_login(admin_user)
+        self.assertEqual(self.client.get("/admin/dashboard/message/add/").status_code, 403)
+
+
+class GlyphTests(TestCase):
+    def test_emoji_dropped_but_accents_and_punctuation_kept(self):
+        from dashboard.render.fonts import drawable
+
+        f = font(18)
+        self.assertEqual(drawable("Party tonight 🎉 bring snacks", f), "Party tonight bring snacks")
+        self.assertEqual(drawable("Café — “ok” …", f), "Café — “ok” …")
+        self.assertEqual(drawable("🎉🎉", f), "")
