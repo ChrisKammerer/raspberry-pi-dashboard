@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run a Django management command as the dashboard user with the service env.
+#   dashboard-manage createsuperuser | shell | fetch all | render --force | ...
+set -eu
+set -a
+. /etc/dashboard/dashboard.env
+[ -r /etc/dashboard/keys.env ] && . /etc/dashboard/keys.env
+set +a
+cd /var/lib/dashboard
+exec runuser -u dashboard -- /opt/dashboard/.venv/bin/dashboard "$@"

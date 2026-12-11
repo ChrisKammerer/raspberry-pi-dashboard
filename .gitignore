@@ -12,3 +12,5 @@ build
 out/
 .python/
 __pycache__/
+db.sqlite3*
+staticfiles/

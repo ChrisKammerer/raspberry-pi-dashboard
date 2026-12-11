@@ -1,59 +1,58 @@
-"""Render the cached API data into a 1-bit PNG sized for the e-ink panel.
+"""Draw one Dashboard into a 1-bit image sized for its e-ink panel."""
 
-The output file is only rewritten when the rendered image actually changes,
-so its mtime doubles as a "new content" signal for the Pi (If-Modified-Since).
-"""
-
-import argparse
-import hashlib
-import io
-import logging
-import os
-import tempfile
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from dashboard import settings
-from dashboard.db import get_cache, get_last_rendered_hash, init_db, set_last_rendered
+from dashboard.cache import get_cache
+from dashboard.models import Dashboard, Message
 from dashboard.render.fonts import font
 
 BLACK, WHITE = 0, 1
 MARGIN = 16
 HEADER_H = 56
-
-log = logging.getLogger(__name__)
+STALE_GRACE = timedelta(hours=1)
 
 
 # ---------------------------------------------------------------- helpers
 
 
-def _parse_dt(value) -> datetime | None:
-    if not value:
-        return None
-    dt = datetime.fromisoformat(str(value))
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
+def _split_long_word(draw, word: str, fnt, width: int) -> list[str]:
+    """Hard-break a word (e.g. a URL) that is wider than a whole line."""
+    pieces, piece = [], ""
+    for ch in word:
+        if piece and draw.textlength(piece + ch, font=fnt) > width:
+            pieces.append(piece)
+            piece = ""
+        piece += ch
+    return pieces + [piece] if piece else pieces
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str, fnt, width: int, max_lines: int) -> list[str]:
-    words, lines, line = text.split(), [], ""
+    words = []
+    for word in text.split():
+        if draw.textlength(word, font=fnt) > width:
+            words.extend(_split_long_word(draw, word, fnt, width))
+        else:
+            words.append(word)
+
+    lines, line, used = [], "", 0
     for word in words:
         candidate = f"{line} {word}".strip()
         if draw.textlength(candidate, font=fnt) <= width:
             line = candidate
+            used += 1
             continue
-        if line:
-            lines.append(line)
-        line = word
+        lines.append(line)
         if len(lines) == max_lines:
             break
-    if line and len(lines) < max_lines:
-        lines.append(line)
-    consumed = " ".join(lines)
-    if len(consumed) < len(" ".join(words)) and lines:
+        line = word
+        used += 1
+    else:
+        if line:
+            lines.append(line)
+
+    if used < len(words) and lines:
         last = lines[-1]
         while last and draw.textlength(last + "…", font=fnt) > width:
             last = last[:-1]
@@ -62,21 +61,28 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, fnt, width: int, max_lines: int)
 
 
 def _fit(draw: ImageDraw.ImageDraw, text: str, fnt, width: int) -> str:
-    return _wrap(draw, text, fnt, width, 1)[0] if text else ""
+    lines = _wrap(draw, text, fnt, width, 1) if text else []
+    return lines[0] if lines else ""
 
 
-def _section_title(draw, x, y, text) -> int:
-    draw.text((x, y), text.upper(), font=font(16, bold=True), fill=BLACK)
+def _section_title(draw, x, y, text, width: int = 360) -> int:
+    f = font(16, bold=True)
+    draw.text((x, y), _fit(draw, text.upper(), f, width), font=f, fill=BLACK)
     return y + 24
 
 
 def _hour_label(value: str) -> str:
-    # weatherapi hourly "time" is local: "2026-05-23 13:00"
+    # weatherapi hourly "time" is already local to the location: "2026-05-23 13:00"
     return datetime.strptime(value, "%Y-%m-%d %H:%M").strftime("%-I %p")
 
 
 def _deg(value) -> str:
     return f"{round(float(value))}°"
+
+
+def _placeholder(draw, x, y, text) -> int:
+    draw.text((x, y), text, font=font(20), fill=BLACK)
+    return y + 30
 
 
 # --------------------------------------------------------------- sections
@@ -88,7 +94,7 @@ def _draw_header(draw, width, now: datetime, updated: datetime | None, stale: li
 
     parts = []
     if updated:
-        parts.append("Updated " + updated.astimezone(settings.TIMEZONE).strftime("%-I:%M %p"))
+        parts.append("Updated " + updated.astimezone(now.tzinfo).strftime("%-I:%M %p"))
     if stale:
         parts.append("stale: " + ", ".join(stale))
     if parts:
@@ -97,57 +103,78 @@ def _draw_header(draw, width, now: datetime, updated: datetime | None, stale: li
         draw.text((width - MARGIN - draw.textlength(status, font=f), 22), status, font=f, fill=WHITE)
 
 
-def _draw_weather(draw, x, y, w, current, hourly) -> int:
-    y = _section_title(draw, x, y, "Weather")
-    if not current:
-        draw.text((x, y), "No data", font=font(20), fill=BLACK)
-        return y + 30
+def _draw_weather(draw, x, y, w, weather: dict | None, place: str, has_location: bool) -> int:
+    y = _section_title(draw, x, y, f"Weather · {place}" if place else "Weather", w)
+    if not has_location:
+        return _placeholder(draw, x, y, "Set a location")
+    if not weather:
+        return _placeholder(draw, x, y, "Waiting for data")
+    current, hourly = weather["current"], weather["hourly"]
 
     temp = _deg(current["temp"])
-    big = font(64, bold=True)
+    big, cond_f, small = font(64, bold=True), font(22, bold=True), font(16)
     draw.text((x, y - 6), temp, font=big, fill=BLACK)
     tx = x + draw.textlength(temp, font=big) + 16
-    draw.text((tx, y + 6), _fit(draw, current["condition"], font(22, bold=True), x + w - tx), font=font(22, bold=True), fill=BLACK)
+    draw.text((tx, y + 6), _fit(draw, current["condition"], cond_f, x + w - tx), font=cond_f, fill=BLACK)
     details = f"Wind {round(current['wind_speed'])} mph · {current['humidity']}% RH"
-    draw.text((tx, y + 38), _fit(draw, details, font(16), x + w - tx), font=font(16), fill=BLACK)
+    draw.text((tx, y + 38), _fit(draw, details, small, x + w - tx), font=small, fill=BLACK)
     y += 80
 
-    for hour in (hourly or [])[:3]:
-        draw.text((x, y), _hour_label(hour["time"]), font=font(18, bold=True), fill=BLACK)
-        draw.text((x + 70, y), _fit(draw, hour["condition"], font(18), w - 140), font=font(18), fill=BLACK)
+    row_b, row = font(18, bold=True), font(18)
+    for hour in hourly[:3]:
+        draw.text((x, y), _hour_label(hour["time"]), font=row_b, fill=BLACK)
+        draw.text((x + 70, y), _fit(draw, hour["condition"], row, w - 140), font=row, fill=BLACK)
         t = _deg(hour["temp"])
-        draw.text((x + w - draw.textlength(t, font=font(18, bold=True)), y), t, font=font(18, bold=True), fill=BLACK)
+        draw.text((x + w - draw.textlength(t, font=row_b), y), t, font=row_b, fill=BLACK)
         y += 26
     return y
 
 
-def _draw_game(draw, x, y, w, game) -> int:
-    y = _section_title(draw, x, y, "Cubs")
+def _draw_game(draw, x, y, w, game: dict | None) -> int:
+    y = _section_title(draw, x, y, "Cubs", w)
     if not game:
-        draw.text((x, y), "No data", font=font(20), fill=BLACK)
-        return y + 30
-    draw.text((x, y), game["status"], font=font(24, bold=True), fill=BLACK)
+        return _placeholder(draw, x, y, "No data")
+    big = font(24, bold=True)
+    draw.text((x, y), game["status"], font=big, fill=BLACK)
     if game.get("score"):
-        score_f = font(24, bold=True)
-        draw.text((x + w - draw.textlength(game["score"], font=score_f), y), game["score"], font=score_f, fill=BLACK)
+        draw.text((x + w - draw.textlength(game["score"], font=big), y), game["score"], font=big, fill=BLACK)
     y += 32
-    extra = "  ·  ".join(
-        p for p in (
-            game.get("time"),
-            game.get("away_record") and game.get("home_record")
-            and f"{game['away_record']} vs {game['home_record']}",
-        ) if p
+    records = (
+        f"{game['away_record']} vs {game['home_record']}"
+        if game.get("away_record") and game.get("home_record") else ""
     )
+    extra = "  ·  ".join(p for p in (game.get("time"), records) if p)
     if extra:
         draw.text((x, y), _fit(draw, extra, font(16), w), font=font(16), fill=BLACK)
         y += 22
     return y
 
 
-def _event_label(event, today: date) -> tuple[str, str]:
+def _draw_message(draw, x, y, w, y_max, message: Message | None, tz) -> int:
+    y = _section_title(draw, x, y, "Message", w)
+    if message is None:
+        return _placeholder(draw, x, y, "No messages")
+    sender = message.sender.first_name or message.sender.get_username()
+    sent = message.created_at.astimezone(tz).strftime("%a %-I:%M %p")
+    meta_f = font(16, bold=True)
+    draw.text((x, y), _fit(draw, f"From {sender} · {sent}", meta_f, w), font=meta_f, fill=BLACK)
+    y += 28
+    # Largest font at which the whole message fits; truncate only at the smallest.
+    for size in (30, 26, 22, 18):
+        fnt, line_h = font(size), size + 6
+        lines = _wrap(draw, message.body, fnt, w, max(1, (y_max - y) // line_h))
+        if not lines or not lines[-1].endswith("…"):
+            break
+    for line in lines:
+        draw.text((x, y), line, font=fnt, fill=BLACK)
+        y += line_h
+    return y
+
+
+def _event_label(event, today: date, tz) -> tuple[str, str]:
     start = event["start_time"]
     if "T" in start:
-        dt = datetime.fromisoformat(start).astimezone(settings.TIMEZONE)
+        dt = datetime.fromisoformat(start).astimezone(tz)
         day, time_str = dt.date(), dt.strftime("%-I:%M %p")
     else:
         day, time_str = date.fromisoformat(start), ""
@@ -172,27 +199,24 @@ def _event_is_over(event, now: datetime) -> bool:
 
 
 def _draw_calendar(draw, x, y, w, y_max, events, now: datetime) -> int:
-    y = _section_title(draw, x, y, "Upcoming")
+    y = _section_title(draw, x, y, "Upcoming", w)
     upcoming = [e for e in (events or []) if not _event_is_over(e, now)]
     if not upcoming:
-        draw.text((x, y), "Nothing scheduled", font=font(20), fill=BLACK)
-        return y + 30
+        return _placeholder(draw, x, y, "Nothing scheduled")
     for event in upcoming:
         if y + 48 > y_max:
             break
-        day_str, time_str = _event_label(event, now.date())
-        label = f"{day_str}  {time_str}".strip()
-        draw.text((x, y), label, font=font(16, bold=True), fill=BLACK)
+        day_str, time_str = _event_label(event, now.date(), now.tzinfo)
+        draw.text((x, y), f"{day_str}  {time_str}".strip(), font=font(16, bold=True), fill=BLACK)
         draw.text((x, y + 20), _fit(draw, event["summary"] or "(no title)", font(20), w), font=font(20), fill=BLACK)
         y += 52
     return y
 
 
-def _draw_wotd(draw, x, y, w, wotd) -> int:
-    y = _section_title(draw, x, y, "Word of the day")
+def _draw_wotd(draw, x, y, w, wotd: dict | None) -> int:
+    y = _section_title(draw, x, y, "Word of the day", w)
     if not wotd or not wotd.get("word"):
-        draw.text((x, y), "No data", font=font(20), fill=BLACK)
-        return y + 30
+        return _placeholder(draw, x, y, "No data")
     word_f = font(26, bold=True)
     draw.text((x, y), wotd["word"], font=word_f, fill=BLACK)
     if wotd.get("part_of_speech"):
@@ -207,83 +231,54 @@ def _draw_wotd(draw, x, y, w, wotd) -> int:
 # ------------------------------------------------------------------ main
 
 
-def render_image(now: datetime | None = None) -> Image.Image:
-    now = (now or datetime.now(timezone.utc)).astimezone(settings.TIMEZONE)
-    width, height = settings.DISPLAY_WIDTH, settings.DISPLAY_HEIGHT
+def render_image(dashboard: Dashboard, now: datetime | None = None) -> Image.Image:
+    tz = dashboard.tz
+    now = (now or datetime.now(timezone.utc)).astimezone(tz)
+    width, height = dashboard.width, dashboard.height
 
-    keys = ["current_weather", "hourly_weather", "game-score", "calendar_events", "wotd"]
-    cache = {k: get_cache(k) for k in keys}
-    data = {k: (v or {}).get("data") for k, v in cache.items()}
-
-    updated_times = [_parse_dt(v["updated_at"]) for v in cache.values() if v]
-    updated = max(updated_times) if updated_times else None
-    stale_grace = timedelta(hours=1)
-    labels = {"current_weather": "weather", "game-score": "sports", "calendar_events": "calendar", "wotd": "wotd"}
-    stale = [
-        label for key, label in labels.items()
-        if cache[key] and cache[key]["expires_at"]
-        and _parse_dt(cache[key]["expires_at"]) + stale_grace < now
-    ]
+    sources = {
+        "weather": get_cache(dashboard.weather_cache_key),
+        "sports": get_cache("game-score"),
+        "wotd": get_cache("wotd"),
+        "calendar": get_cache("calendar_events") if dashboard.show_calendar else None,
+    }
+    present = {name: entry for name, entry in sources.items() if entry}
+    data = {name: entry.data for name, entry in present.items()}
+    updated = max((e.updated_at for e in present.values()), default=None)
+    stale = [n for n, e in present.items() if e.expires_at and e.expires_at + STALE_GRACE < now]
 
     img = Image.new("1", (width, height), WHITE)
     draw = ImageDraw.Draw(img)
-    # Drawing directly in mode "1" renders text without anti-aliasing: crisp on e-ink.
-    draw.fontmode = "1"
+    draw.fontmode = "1"  # no anti-aliasing: crisp on e-ink
 
     _draw_header(draw, width, now, updated, stale)
 
     col_split = width * 9 // 20
     wotd_top = height - 120
+    top = HEADER_H + 12
     left_w = col_split - 2 * MARGIN
     right_x = col_split + MARGIN
     right_w = width - right_x - MARGIN
+    right_bottom = wotd_top - 12
+    place = dashboard.location_name.split(",")[0] if dashboard.location_name else ""
 
-    y = _draw_weather(draw, MARGIN, HEADER_H + 12, left_w, data["current_weather"], data["hourly_weather"])
+    # Left column: weather, then the game
+    y = _draw_weather(draw, MARGIN, top, left_w, data.get("weather"), place, dashboard.has_location)
     draw.line((MARGIN, y + 6, col_split - MARGIN, y + 6), fill=BLACK, width=2)
-    _draw_game(draw, MARGIN, y + 16, left_w, data["game-score"])
+    _draw_game(draw, MARGIN, y + 16, left_w, data.get("sports"))
 
-    draw.line((col_split, HEADER_H + 12, col_split, wotd_top - 12), fill=BLACK, width=2)
-    _draw_calendar(draw, right_x, HEADER_H + 12, right_w, wotd_top - 12, data["calendar_events"], now)
+    # Right column: latest message (+ calendar below it when enabled)
+    draw.line((col_split, top, col_split, right_bottom), fill=BLACK, width=2)
+    message = dashboard.latest_message()
+    if dashboard.show_calendar:
+        split = top + (right_bottom - top) // 2
+        _draw_message(draw, right_x, top, right_w, split - 8, message, tz)
+        draw.line((right_x, split, width - MARGIN, split), fill=BLACK, width=1)
+        _draw_calendar(draw, right_x, split + 8, right_w, right_bottom, data.get("calendar"), now)
+    else:
+        _draw_message(draw, right_x, top, right_w, right_bottom, message, tz)
 
+    # Bottom strip: word of the day
     draw.line((MARGIN, wotd_top - 4, width - MARGIN, wotd_top - 4), fill=BLACK, width=2)
-    _draw_wotd(draw, MARGIN, wotd_top + 4, width - 2 * MARGIN, data["wotd"])
+    _draw_wotd(draw, MARGIN, wotd_top + 4, width - 2 * MARGIN, data.get("wotd"))
     return img
-
-
-def _write_atomic(path: Path, payload: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".dashboard-", suffix=".png")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(payload)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
-
-
-def render(output: Path, force: bool = False) -> bool:
-    """Render and write the image. Returns True if the file changed."""
-    init_db()
-    buf = io.BytesIO()
-    render_image().save(buf, format="PNG", optimize=True)
-    payload = buf.getvalue()
-    digest = hashlib.sha256(payload).hexdigest()
-
-    if not force and output.exists() and digest == get_last_rendered_hash():
-        log.info("Dashboard unchanged; not rewriting %s", output)
-        return False
-    _write_atomic(output, payload)
-    set_last_rendered(digest, datetime.now(timezone.utc))
-    log.info("Wrote %s", output)
-    return True
-
-
-def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    parser = argparse.ArgumentParser(description="Render the dashboard PNG")
-    parser.add_argument("--output", type=Path, default=settings.OUTPUT_DIR / "dashboard.png")
-    parser.add_argument("--force", action="store_true", help="write even if unchanged")
-    args = parser.parse_args()
-    render(args.output, args.force)

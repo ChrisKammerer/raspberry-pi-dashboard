@@ -6,13 +6,13 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 
 from pathlib import Path
 
-from dashboard.settings import GOOGLE_TOKEN_PATH
+from django.conf import settings
 
 
 def get_calendar_credentials(creds_path):
     creds = None
     try:
-        token_filename = GOOGLE_TOKEN_PATH
+        token_filename = settings.GOOGLE_TOKEN_PATH
 
         token_file = token_filename.resolve()
 

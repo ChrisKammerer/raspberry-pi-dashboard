@@ -1,21 +1,18 @@
 import requests
 
+from dashboard.cache import upsert_cache
 from dashboard.fetchers.base import BaseFetcher
-from dashboard.db import upsert_cache
 
 class WOTDFetcher(BaseFetcher):
     BASE_URL = "https://api.wordnik.com/v4/words.json/wordOfTheDay"
     CACHE_TTL_MINUTES = 720
     
     def __init__(self) -> None:
-        super().__init__()
         self.api_key = self.get_env("WOTD_API_KEY", required=True)
 
     def update_wotd(self) -> None:
-        self.init_db()
-
         params = {"api_key": self.api_key}
-        response = requests.get(self.BASE_URL, params=params).json()
+        response = requests.get(self.BASE_URL, params=params, timeout=self.REQUEST_TIMEOUT).json()
 
         data = {
             "word": response.get("word", ""),
@@ -29,6 +26,3 @@ class WOTDFetcher(BaseFetcher):
         expires_at = self.expires_at(self.CACHE_TTL_MINUTES)
 
         upsert_cache("wotd", data, updated_at, expires_at)
-
-def main() -> None:
-    WOTDFetcher().update_wotd()

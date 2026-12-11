@@ -1,20 +1,21 @@
 import requests
 
-from dashboard.fetchers.base import BaseFetcher
-from dashboard.db import upsert_cache
 from datetime import datetime
-from dashboard.settings import TIMEZONE
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+
+from dashboard.cache import upsert_cache
+from dashboard.fetchers.base import BaseFetcher
+
+TIMEZONE = ZoneInfo(settings.TIME_ZONE)
 
 class SportsFetcher(BaseFetcher):
     CACHE_TTL_MINUTES = 20
     TEAM_ID = "16" # Cubs
 
     
-    def __init__(self) -> None:
-        super().__init__()
-
     def get_events(self) -> None:
-        self.init_db()
         date = datetime.now(TIMEZONE).strftime('%Y%m%d')
         response = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard?dates={date}").json()
         event = [event for event in response["events"] for competitor in event["competitions"][0]["competitors"] if competitor["id"] == self.TEAM_ID]
@@ -64,6 +65,3 @@ class SportsFetcher(BaseFetcher):
 
         upsert_cache("game-score", data, updated_at, expires_at)
 
-
-def main() -> None:
-    SportsFetcher().get_events()    

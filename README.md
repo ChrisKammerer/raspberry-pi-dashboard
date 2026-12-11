@@ -1,81 +1,111 @@
-# Raspberry Pi e-ink dashboard
+# Family e-ink dashboards
 
-A homelab LXC fetches weather, calendar, Cubs and word-of-the-day data, renders
-an 800×480 1-bit PNG, and serves it over HTTP. A Raspberry Pi Zero 2 with a
-Waveshare 4.26" e-Paper HAT polls that image and redraws the panel only when it
+Each family member has an account and their own e-ink dashboard: weather for
+their location, the latest message someone sent them, the Cubs, and a word of
+the day. A Django app in a homelab LXC fetches the data, renders an 800×480
+1-bit PNG per dashboard, and serves it. Each Raspberry Pi Zero 2 (Waveshare
+4.26" e-Paper HAT) polls its own image over Tailscale and redraws only when it
 changes.
 
 ```
-LXC                                                   Pi Zero 2
-systemd timers → *-fetch → SQLite → render-dashboard  dashboard-client.timer (2 min)
-                                     ↓                  ↓ If-Modified-Since
-                          /var/lib/dashboard/out/dashboard.png ← HTTP :8080
-                                                        ↓ on 200 only
-                                                      e-ink panel
+                 LXC (on the tailnet, behind the reverse proxy)
+systemd timers ─▶ dashboard fetch <source> ─▶ cache ─▶ dashboard render ─▶ out/<id>.png
+                                                            ▲
+admin / future web UI ─▶ settings, messages ─(re-render)────┘
+                                                            │
+Pi Zero 2 (tailnet) ── every 2 min, If-Modified-Since ─▶ /d/<token>.png ─▶ e-ink (on change)
 ```
 
-## Layout
+## Concepts
+
+| | |
+| --- | --- |
+| **User** | A family member (Django account). Gets a dashboard automatically. |
+| **Dashboard** | One per user: location (sets coordinates *and* time zone), optional calendar section, panel size, and a secret image token. |
+| **Message** | Sent from one user to another. A dashboard shows its newest message until a newer one arrives; sending one re-renders the recipient's image immediately. |
+| **Image URL** | `/d/<token>.png`, needs no login, so the Pi can fetch it. The token is the credential; rotate it from the admin if a Pi goes missing. |
+| **Cache** | Fetched API data, shared: weather is fetched once per distinct location (~1 km), not once per dashboard. |
+
+The admin (`/admin/`, Unfold theme) is the control panel for now: create
+users, set locations, send messages, preview each dashboard and copy its image
+URL. The family-facing web UI will build on `dashboard/services.py` and
+`dashboard/forms.py`.
+
+## Code layout
 
 | Path | What |
 | --- | --- |
-| `dashboard/fetchers/` | One fetcher per data source; each writes to the SQLite cache |
-| `dashboard/render/` | Draws the cache into `dashboard.png` (Pillow, 1-bit) |
-| `dashboard/settings.py` | All configuration, from env vars |
-| `deploy/lxc/` | systemd units, env template and installer for the LXC |
-| `deploy/pi/` | Client script, systemd units and installer for the Pi |
+| `config/` | Django project settings (all from env vars) |
+| `dashboard/models.py` | Dashboard, Message, CacheEntry |
+| `dashboard/services.py` | Render, re-render on change, send message |
+| `dashboard/forms.py` | Dashboard settings form, incl. location lookup |
+| `dashboard/fetchers/` | One fetcher per external API |
+| `dashboard/render/` | Draws a dashboard into a 1-bit image (Pillow) |
+| `dashboard/management/commands/` | `fetch`, `render` |
+| `deploy/lxc/`, `deploy/pi/` | systemd units, env templates, installers |
 
 ## Local development
 
 ```sh
-cp .env-template .env.dev   # fill in keys
-make install
-make fetch                  # populate database.db
-make preview                # http://localhost:8080/dashboard.png
+cp .env-template .env.dev     # fill in API keys
+make install                  # uv sync + migrate
+uv run dashboard createsuperuser
+make run                      # http://localhost:8000/admin/
+make fetch                    # after setting a location on a dashboard
+make test
 ```
 
-## Deploy: LXC (Debian/Ubuntu)
+## Deploy: LXC
 
-Configuration on the LXC is split in two, both read by systemd:
+The LXC needs to be on your tailnet so the Pis can reach it. For an
+unprivileged Proxmox LXC, pass `/dev/net/tun` through first, then
+`curl -fsSL https://tailscale.com/install.sh | sh && tailscale up`.
+
+Configuration is two files, both read by systemd:
 
 | File | Holds |
 | --- | --- |
-| `/etc/dashboard/dashboard.env` | Non-secret settings: paths, timezone, coordinates, panel size |
-| `/etc/dashboard/keys.env` | API keys and calendar ID only (mode 640, `root:dashboard`) |
-
-Your keys live in one place, `.env.dev` on your dev machine; `make push-secrets`
-copies them, plus the Google credentials and token, to the LXC over SSH.
+| `/etc/dashboard/dashboard.env` | Hostnames/URLs, paths, defaults, Django secret key (generated) |
+| `/etc/dashboard/keys.env` | API keys only (640, `root:dashboard`), written by `make push-secrets` |
 
 ```sh
 # on the LXC
 git clone <this repo> /opt/dashboard
-/opt/dashboard/deploy/lxc/install.sh        # first run creates both env files
-vim /etc/dashboard/dashboard.env            # set coordinates/timezone
+/opt/dashboard/deploy/lxc/install.sh     # 1st run: creates dashboard.env, then stops
+vim /etc/dashboard/dashboard.env         # hostnames, DASHBOARD_PUBLIC_URL
+/opt/dashboard/deploy/lxc/install.sh     # migrates, starts web app + timers
+dashboard-manage createsuperuser
 
 # on your dev machine
-make push-secrets LXC=root@<lxc-host>       # writes keys.env, Google creds, token; runs fetchers
+make push-secrets LXC=root@<lxc-host>    # keys from .env.dev, then fetches
 ```
 
-Update later with `cd /opt/dashboard && git pull && deploy/lxc/install.sh`
-(it never overwrites existing env files). Rotate a key by editing `.env.dev` and
-re-running `make push-secrets`.
+Point the reverse proxy at `http://<lxc>:8000`. Logins require HTTPS (secure
+cookies), so use the admin through the proxy, not the raw port.
 
-The Google token has to be created on a machine with a browser: run
-`make fetch` locally once to produce `token.pickle`. After that the LXC
-refreshes it itself.
-
-Check it: `systemctl list-timers 'dashboard-*'`, `journalctl -u 'dashboard-*'`,
-and `curl -I http://<lxc>:8080/dashboard.png`.
+Update: `cd /opt/dashboard && git pull && deploy/lxc/install.sh`.
+Run any management command with `dashboard-manage`, e.g.
+`dashboard-manage fetch all`, `dashboard-manage render --force`.
+Check: `systemctl list-timers 'dashboard-*'`, `journalctl -u dashboard-web -u 'dashboard-fetch@*'`.
 
 ## Deploy: Pi Zero 2
 
-On Raspberry Pi OS Lite:
+On Raspberry Pi OS Lite, join the tailnet (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`),
+make sure your Tailscale ACLs let it reach the LXC, then:
 
 ```sh
 sudo raspi-config nonint do_spi 0 && sudo reboot
-# copy deploy/pi/ to the Pi, then:
-sudo ./install.sh http://<lxc>:8080/dashboard.png
+# copy deploy/pi/ to the Pi; take the image URL from that user's dashboard in the admin
+sudo ./install.sh https://<dashboard-host>/d/<token>.png
 ```
 
 Test without touching the panel:
 `python3 /opt/dashboard-client/dashboard_client.py <url> --dry-run --force`.
 Options such as `--rotate 180` go in `CLIENT_ARGS` in `/etc/default/dashboard-client`.
+
+## Calendar (optional)
+
+Off by default per dashboard (`show_calendar`). Uses one shared Google
+Calendar (`CALENDAR_ID`); create `token.pickle` by running
+`uv run dashboard fetch calendar` locally with a dashboard that has it enabled,
+then `make push-secrets` copies it over.

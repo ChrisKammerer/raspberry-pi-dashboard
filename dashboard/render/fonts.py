@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import ImageFont
 
-from dashboard.settings import FONT_PATH
+from django.conf import settings
 
 # Debian/Ubuntu: `apt install fonts-dejavu-core`
 _CANDIDATES = {
@@ -21,8 +21,8 @@ _CANDIDATES = {
 @lru_cache(maxsize=None)
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     candidates = list(_CANDIDATES[bold])
-    if FONT_PATH:
-        override = Path(FONT_PATH)
+    if settings.DASHBOARD_FONT:
+        override = Path(settings.DASHBOARD_FONT)
         if bold:
             candidates.insert(0, str(override.with_name(f"{override.stem}-Bold{override.suffix}")))
         candidates.insert(0 if not bold else 1, str(override))

@@ -1,6 +1,6 @@
 from googleapiclient.discovery import build
 
-from dashboard.db import upsert_cache
+from dashboard.cache import upsert_cache
 from dashboard.fetchers.base import BaseFetcher
 from dashboard.fetchers.google_auth import get_calendar_credentials
 
@@ -9,13 +9,10 @@ class CalendarFetcher(BaseFetcher):
     CACHE_TTL_MINUTES = 60
 
     def __init__(self) -> None:
-        super().__init__()
         self.creds_path = self.get_env("GOOGLE_CREDENTIALS_PATH", required=True)
         self.calendar_id = self.get_env("CALENDAR_ID", required=True)
 
     def update_calendar(self) -> None:
-        self.init_db()
-
         creds = get_calendar_credentials(self.creds_path)
         if creds is None:
             raise RuntimeError(
@@ -58,6 +55,3 @@ class CalendarFetcher(BaseFetcher):
             }
             parsed_events.append(item)
         return parsed_events
-
-def main() -> None:
-    CalendarFetcher().update_calendar()

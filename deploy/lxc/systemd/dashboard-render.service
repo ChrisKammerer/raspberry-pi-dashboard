@@ -1,12 +1,13 @@
 [Unit]
-Description=Dashboard: render dashboard.png from cached data
+Description=Dashboard: re-render images (date rollover, stale markers)
 
 [Service]
 Type=oneshot
 User=dashboard
 Group=dashboard
 EnvironmentFile=/etc/dashboard/dashboard.env
+EnvironmentFile=-/etc/dashboard/keys.env
 StateDirectory=dashboard
 WorkingDirectory=/var/lib/dashboard
-ExecStart=/opt/dashboard/.venv/bin/render-dashboard
 NoNewPrivileges=true
+ExecStart=/opt/dashboard/.venv/bin/dashboard render

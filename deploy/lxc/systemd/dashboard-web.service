@@ -1,0 +1,18 @@
+[Unit]
+Description=Dashboard: web app (admin + /d/<token>.png for the Pis)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=dashboard
+Group=dashboard
+EnvironmentFile=/etc/dashboard/dashboard.env
+EnvironmentFile=-/etc/dashboard/keys.env
+StateDirectory=dashboard
+WorkingDirectory=/var/lib/dashboard
+NoNewPrivileges=true
+ExecStart=/opt/dashboard/.venv/bin/gunicorn config.wsgi --bind ${DASHBOARD_BIND} --workers 2 --forwarded-allow-ips=* --access-logfile -
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
