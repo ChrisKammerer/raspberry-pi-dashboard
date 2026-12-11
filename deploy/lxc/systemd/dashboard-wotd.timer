@@ -1,0 +1,11 @@
+[Unit]
+Description=Dashboard: fetch word of the day every 6 hours
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=6h
+RandomizedDelaySec=30s
+Unit=dashboard-fetch@wotd.service
+
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,3 @@
-samconfig.toml
-.aws-sam
 *.db
 *.pyc
 config.py
@@ -8,3 +6,8 @@ build
 *.env*
 *.pickle
 *secrets.json
+*.db-shm
+*.db-wal
+out/
+.python/
+__pycache__/

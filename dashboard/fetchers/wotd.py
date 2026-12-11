@@ -1,7 +1,7 @@
 import requests
 
-from backend.src.api_fetchers.base_fetcher import BaseFetcher
-from backend.src.db_utils import upsert_cache
+from dashboard.fetchers.base import BaseFetcher
+from dashboard.db import upsert_cache
 
 class WOTDFetcher(BaseFetcher):
     BASE_URL = "https://api.wordnik.com/v4/words.json/wordOfTheDay"

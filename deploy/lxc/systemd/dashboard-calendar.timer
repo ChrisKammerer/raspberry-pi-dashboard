@@ -1,0 +1,11 @@
+[Unit]
+Description=Dashboard: fetch calendar every hour
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=60min
+RandomizedDelaySec=30s
+Unit=dashboard-fetch@calendar.service
+
+[Install]
+WantedBy=timers.target

@@ -1,26 +1,14 @@
-import os
 from datetime import datetime, timezone, timedelta
 
-from dotenv import load_dotenv
-
-from backend.src.db_utils import init_db
+from dashboard import settings
+from dashboard.db import init_db
 
 
 class BaseFetcher:
     """Shared fetcher functionality for all API fetchers."""
 
-    def __init__(self) -> None:
-        self.env_file = f".env.{os.getenv('APP_ENV', 'dev')}"
-        self.load_environment()
-
-    def load_environment(self) -> None:
-        load_dotenv(self.env_file)
-
     def get_env(self, name: str, default=None, required: bool = False):
-        value = os.getenv(name, default)
-        if required and value is None:
-            raise RuntimeError(f"Missing required environment variable: {name}")
-        return value
+        return settings.get_env(name, default, required)
 
     @staticmethod
     def init_db() -> None:

@@ -1,0 +1,11 @@
+[Unit]
+Description=Dashboard: fetch sports every 20 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=20min
+RandomizedDelaySec=30s
+Unit=dashboard-fetch@sports.service
+
+[Install]
+WantedBy=timers.target

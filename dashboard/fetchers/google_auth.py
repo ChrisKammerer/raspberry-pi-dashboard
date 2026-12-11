@@ -6,13 +6,15 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 
 from pathlib import Path
 
+from dashboard.settings import GOOGLE_TOKEN_PATH
+
 
 def get_calendar_credentials(creds_path):
     creds = None
     try:
-        token_filename = "backend/token.pickle"
+        token_filename = GOOGLE_TOKEN_PATH
 
-        token_file = Path(token_filename).resolve()
+        token_file = token_filename.resolve()
 
         if token_file.exists():
             with open(token_filename, "rb") as token:

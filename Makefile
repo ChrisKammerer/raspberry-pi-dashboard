@@ -1,40 +1,22 @@
-.PHONY: install build run clean help stop exec start
+.PHONY: install fetch render preview lint help
 
-# Install Python package in development mode
-install:
-	uv pip install -e .
+install:  ## Create .venv and install dependencies
+	uv sync
 
-# Build Docker image
-build:
-	docker compose build
+fetch:  ## Run all fetchers once (uses .env.dev)
+	uv run weather-fetch
+	uv run sports-fetch
+	uv run calendar-fetch
+	uv run wotd-fetch
 
-# Run the weather-fetch command in Docker
-run:
-	docker compose run --rm dashboard weather-fetch
+render:  ## Render out/dashboard.png from the local database
+	uv run render-dashboard --force
 
-start:
-	docker compose up -d
+preview: render  ## Render and serve on http://localhost:8080/dashboard.png
+	uv run python -m http.server 8080 --directory out
 
-EXEC_CMD ?= bash
-exec:
-	docker compose exec -T dashboard $(EXEC_CMD)
+lint:
+	uv run ruff check dashboard deploy
 
-stop: 
-	docker compose down
-
-# Clean up Docker resources
-clean:
-	docker compose down --volumes --remove-orphans
-	docker system prune -f
-
-# Show available commands
 help:
-	@echo "Available commands:"
-	@echo "  install   - Install Python package with uv"
-	@echo "  build     - Build Docker image"
-	@echo "  run       - Run weather-fetch in Docker"
-	@echo "  start     - Start services in detached mode"
-	@echo "  exec      - Exec into dashboard container; use EXEC_CMD=... to run a specific command"
-	@echo "  stop      - Stop Docker Compose"
-	@echo "  clean     - Clean up Docker resources"
-	@echo "  help      - Show this help message"
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'

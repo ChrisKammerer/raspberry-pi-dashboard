@@ -1,0 +1,15 @@
+[Unit]
+Description=Dashboard: serve dashboard.png over HTTP
+After=network.target
+
+[Service]
+User=dashboard
+Group=dashboard
+StateDirectory=dashboard
+# http.server answers If-Modified-Since with 304, which the Pi client relies on.
+ExecStart=/opt/dashboard/.venv/bin/python -m http.server 8080 --directory /var/lib/dashboard/out
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

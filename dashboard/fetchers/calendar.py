@@ -1,12 +1,8 @@
-from backend.src.api_fetchers.base_fetcher import BaseFetcher
-from backend.src.calendar_utils import get_calendar_credentials
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
 
-from backend.src.db_utils import init_db, upsert_cache
+from dashboard.db import upsert_cache
+from dashboard.fetchers.base import BaseFetcher
+from dashboard.fetchers.google_auth import get_calendar_credentials
 
 
 class CalendarFetcher(BaseFetcher):
@@ -21,6 +17,12 @@ class CalendarFetcher(BaseFetcher):
         self.init_db()
 
         creds = get_calendar_credentials(self.creds_path)
+        if creds is None:
+            raise RuntimeError(
+                "No valid Google credentials. Create token.pickle on a machine "
+                "with a browser (run calendar-fetch there) and copy it to "
+                "GOOGLE_TOKEN_PATH."
+            )
         events = self.get_calendar_events(creds, self.calendar_id)
         parsed_events = self.parse_calendar_events(events)
         updated_at = self.now_utc()
@@ -29,24 +31,21 @@ class CalendarFetcher(BaseFetcher):
         upsert_cache("calendar_events", parsed_events, updated_at, expires_at)
 
     def get_calendar_events(self, creds, calendar_id, max_results=10):
-        try:
-            service = build("calendar", "v3", credentials=creds)
-            now = self.now_utc().isoformat()
-            events_results = (
-                service.events()
-                .list(
-                    calendarId=calendar_id,
-                    timeMin=now,
-                    maxResults=max_results,
-                    singleEvents=True,
-                    orderBy="startTime",
-                )
-                .execute()
+        service = build("calendar", "v3", credentials=creds)
+        now = self.now_utc().isoformat()
+        events_results = (
+            service.events()
+            .list(
+                calendarId=calendar_id,
+                timeMin=now,
+                maxResults=max_results,
+                singleEvents=True,
+                orderBy="startTime",
             )
-            events = events_results.get("items", [])
-            return events
-        except HttpError as error:
-            return []
+            .execute()
+        )
+        events = events_results.get("items", [])
+        return events
     
     def parse_calendar_events(self, events):
         parsed_events = []

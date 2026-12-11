@@ -1,0 +1,11 @@
+[Unit]
+Description=Dashboard: re-render (date rollover, stale markers) every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+Unit=dashboard-render.service
+
+[Install]
+WantedBy=timers.target

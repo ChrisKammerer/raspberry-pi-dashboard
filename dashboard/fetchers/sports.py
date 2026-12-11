@@ -1,9 +1,9 @@
 import requests
 
-from backend.src.api_fetchers.base_fetcher import BaseFetcher
-from backend.src.db_utils import upsert_cache
-from datetime import datetime, timedelta
-from backend.config import TIMEZONE_OFFSET
+from dashboard.fetchers.base import BaseFetcher
+from dashboard.db import upsert_cache
+from datetime import datetime
+from dashboard.settings import TIMEZONE
 
 class SportsFetcher(BaseFetcher):
     CACHE_TTL_MINUTES = 20
@@ -15,7 +15,7 @@ class SportsFetcher(BaseFetcher):
 
     def get_events(self) -> None:
         self.init_db()
-        date = datetime.now().strftime('%Y%m%d')
+        date = datetime.now(TIMEZONE).strftime('%Y%m%d')
         response = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard?dates={date}").json()
         event = [event for event in response["events"] for competitor in event["competitions"][0]["competitors"] if competitor["id"] == self.TEAM_ID]
         standings = requests.get("https://site.api.espn.com/apis/v2/sports/baseball/mlb/standings").json()
@@ -31,7 +31,7 @@ class SportsFetcher(BaseFetcher):
             data["score"] = f"{event[0]['competitions'][0]['competitors'][1]['score']} - {event[0]['competitions'][0]['competitors'][0]['score']}"
             
             raw_time = event[0]["date"]
-            display_time = datetime.fromisoformat(raw_time[:-1]) + timedelta(hours=TIMEZONE_OFFSET)
+            display_time = datetime.fromisoformat(raw_time.replace("Z", "+00:00")).astimezone(TIMEZONE)
             data["time"] = display_time.strftime("%I:%M %p")
 
 
@@ -55,8 +55,8 @@ class SportsFetcher(BaseFetcher):
             away_team_wins = next((value for value in away_team_data["stats"] if value["name"] == "wins"), {"value": 0})["value"]
             away_team_losses = next((value for value in away_team_data["stats"] if value["name"] == "losses"), {"value": 0})["value"]
             
-            data["home_record"] = f"{home_team_wins}-{home_team_losses}"
-            data["away_record"] = f"{away_team_wins}-{away_team_losses}"
+            data["home_record"] = f"{int(home_team_wins)}-{int(home_team_losses)}"
+            data["away_record"] = f"{int(away_team_wins)}-{int(away_team_losses)}"
 
 
         updated_at = self.now_utc()

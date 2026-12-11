@@ -1,0 +1,12 @@
+[Unit]
+Description=Dashboard: render dashboard.png from cached data
+
+[Service]
+Type=oneshot
+User=dashboard
+Group=dashboard
+EnvironmentFile=/etc/dashboard/dashboard.env
+StateDirectory=dashboard
+WorkingDirectory=/var/lib/dashboard
+ExecStart=/opt/dashboard/.venv/bin/render-dashboard
+NoNewPrivileges=true

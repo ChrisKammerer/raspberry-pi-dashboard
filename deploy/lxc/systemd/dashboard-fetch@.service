@@ -1,0 +1,15 @@
+[Unit]
+Description=Dashboard: fetch %i data and re-render
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=dashboard
+Group=dashboard
+EnvironmentFile=/etc/dashboard/dashboard.env
+StateDirectory=dashboard
+WorkingDirectory=/var/lib/dashboard
+ExecStart=/opt/dashboard/.venv/bin/%i-fetch
+ExecStartPost=/opt/dashboard/.venv/bin/render-dashboard
+NoNewPrivileges=true

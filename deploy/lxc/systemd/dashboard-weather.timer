@@ -1,0 +1,11 @@
+[Unit]
+Description=Dashboard: fetch weather every 30 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=30min
+RandomizedDelaySec=30s
+Unit=dashboard-fetch@weather.service
+
+[Install]
+WantedBy=timers.target

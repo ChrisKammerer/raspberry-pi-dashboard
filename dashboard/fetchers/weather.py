@@ -1,9 +1,9 @@
 import requests
 import time
 
-from backend.config import WEATHER_LAT, WEATHER_LON
-from backend.src.api_fetchers.base_fetcher import BaseFetcher
-from backend.src.db_utils import upsert_cache
+from dashboard.settings import WEATHER_LAT, WEATHER_LON
+from dashboard.fetchers.base import BaseFetcher
+from dashboard.db import upsert_cache
 
 
 class WeatherFetcher(BaseFetcher):
@@ -13,6 +13,8 @@ class WeatherFetcher(BaseFetcher):
     def __init__(self) -> None:
         super().__init__()
         self.api_key = self.get_env("WEATHER_API_KEY", required=True)
+        if WEATHER_LAT is None or WEATHER_LON is None:
+            raise RuntimeError("WEATHER_LAT and WEATHER_LON must be set")
 
     def update_weather(self) -> None:
         self.init_db()

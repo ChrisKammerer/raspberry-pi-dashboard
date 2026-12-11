@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull dashboard image and update e-ink display
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/dashboard-client
+StateDirectory=dashboard-client
+ExecStart=/usr/bin/python3 /opt/dashboard-client/dashboard_client.py $DASHBOARD_URL $CLIENT_ARGS
