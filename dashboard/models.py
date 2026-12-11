@@ -115,7 +115,7 @@ def weather_cache_key(lat: float, lon: float) -> str:
 
 
 class Message(models.Model):
-    """A note one family member sends to another's dashboard.
+    """A note one user sends to another's dashboard.
 
     The recipient's dashboard shows their newest message until a newer one arrives.
     """

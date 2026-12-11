@@ -1,6 +1,6 @@
-# Family e-ink dashboards
+# E-ink dashboards
 
-Each family member has an account and their own e-ink dashboard: weather for
+Each user has an account and their own e-ink dashboard: weather for
 their location, the latest message someone sent them, the Cubs, and a word of
 the day. A Django app in a homelab LXC fetches the data, renders an 800×480
 1-bit PNG per dashboard, and serves it. Each Raspberry Pi Zero 2 (Waveshare
@@ -20,13 +20,13 @@ Pi Zero 2 (tailnet) ── every 2 min, If-Modified-Since ─▶ /d/<token>.png 
 
 | | |
 | --- | --- |
-| **User** | A family member (Django account). Gets a dashboard automatically. |
+| **User** | A person with an account (Django user). Gets a dashboard automatically. |
 | **Dashboard** | One per user: location (sets coordinates *and* time zone), optional calendar section, panel size, and a secret image token. |
 | **Message** | Sent from one user to another in the web app (`/messages/`). A dashboard shows its newest message until a newer one arrives; sending one re-renders the recipient's image immediately. Emoji are dropped on the e-ink screen (the font has none). |
 | **Image URL** | `/d/<token>.png`, needs no login, so the Pi can fetch it. The token is the credential; rotate it from the admin if a Pi goes missing. |
 | **Cache** | Fetched API data, shared: weather is fetched once per distinct location (~1 km), not once per dashboard. |
 
-**Web app** (family, phones first): log in at `/login/`, then `/messages/` to
+**Web app** (users, phones first): log in at `/login/`, then `/messages/` to
 send a message and see what's on your own dashboard.
 
 **Admin** (`/admin/`, Unfold theme, you): create users, set locations, preview
@@ -70,7 +70,7 @@ Configuration is two files, both read by systemd:
 | File | Holds |
 | --- | --- |
 | `/etc/dashboard/dashboard.env` | Hostnames/URLs, paths, defaults, Django secret key (generated) |
-| `/etc/dashboard/keys.env` | API keys only (640, `root:dashboard`), written by `make push-secrets` |
+| `/etc/dashboard/keys.env` | API keys only: `WEATHER_API_KEY`, `WOTD_API_KEY`, optional `CALENDAR_ID` (640, `root:dashboard`) |
 
 ```sh
 # on the LXC
@@ -78,11 +78,14 @@ git clone <this repo> /opt/dashboard
 /opt/dashboard/deploy/lxc/install.sh     # 1st run: creates dashboard.env, then stops
 vim /etc/dashboard/dashboard.env         # hostnames, DASHBOARD_PUBLIC_URL
 /opt/dashboard/deploy/lxc/install.sh     # migrates, starts web app + timers
+# put your API keys in /etc/dashboard/keys.env (install.sh created it, 640 root:dashboard)
+systemctl restart dashboard-web
+dashboard-manage fetch all
 dashboard-manage createsuperuser
-
-# on your dev machine
-make push-secrets LXC=root@<lxc-host>    # keys from .env.dev, then fetches
 ```
+
+If you replace `keys.env` rather than edit it, keep it owned by `root:dashboard`
+with mode 640 so the services can read it and other users can't.
 
 Point the reverse proxy at `http://<lxc>:8000`. Logins require HTTPS (secure
 cookies), so use the admin through the proxy, not the raw port.
@@ -111,5 +114,8 @@ Options such as `--rotate 180` go in `CLIENT_ARGS` in `/etc/default/dashboard-cl
 
 Off by default per dashboard (`show_calendar`). Uses one shared Google
 Calendar (`CALENDAR_ID`); create `token.pickle` by running
-`uv run dashboard fetch calendar` locally with a dashboard that has it enabled,
-then `make push-secrets` copies it over.
+`uv run dashboard fetch calendar` locally with a dashboard that has it enabled.
+On the LXC, put the Google client secrets at `GOOGLE_CREDENTIALS_PATH`
+(`/etc/dashboard/`, 640 `root:dashboard`) and `token.pickle` at
+`GOOGLE_TOKEN_PATH` (`/var/lib/dashboard/`, owned by `dashboard`, 600); the
+service refreshes the token itself, so it must be writable by that user.

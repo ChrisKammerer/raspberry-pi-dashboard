@@ -1,9 +1,9 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Log in · Family Dashboards{% endblock %}
+{% block title %}Log in · Dashboard{% endblock %}
 {% block content %}
 <section class="card narrow">
   <h1>Welcome back</h1>
-  <p class="muted">Log in to send messages to the family's dashboards.</p>
+  <p class="muted">Log in to send messages to other dashboards.</p>
   <form method="post" class="stack">
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="error">That username and password don't match.</div>{% endif %}

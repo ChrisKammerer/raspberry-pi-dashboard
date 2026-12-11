@@ -41,7 +41,7 @@ def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
 
 
-# --- Family web app ---------------------------------------------------------
+# --- Web app ----------------------------------------------------------------
 
 
 @login_required

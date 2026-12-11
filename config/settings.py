@@ -39,7 +39,7 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 # Behind the homelab reverse proxy, which terminates HTTPS.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = env_bool("DJANGO_USE_X_FORWARDED_HOST")
-SESSION_COOKIE_AGE = 60 * 60 * 24 * 90  # family logs in once a quarter, not daily
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 90  # users log in once a quarter, not daily
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG and env_bool("DJANGO_SECURE_COOKIES", True)
 
 INSTALLED_APPS = [
@@ -133,8 +133,8 @@ DASHBOARD_MESSAGE_MAX_LENGTH = 140
 GOOGLE_TOKEN_PATH = Path(env("GOOGLE_TOKEN_PATH", str(BASE_DIR / "token.pickle")))
 
 UNFOLD = {
-    "SITE_TITLE": "Family Dashboards",
-    "SITE_HEADER": "Family Dashboards",
+    "SITE_TITLE": "Dashboard",
+    "SITE_HEADER": "Dashboard",
     "SITE_SYMBOL": "dashboard",  # Material Symbols icon name
     "SHOW_HISTORY": True,
     "BORDER_RADIUS": "8px",

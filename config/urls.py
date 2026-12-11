@@ -6,7 +6,7 @@ from django.views.generic import RedirectView
 from dashboard import views
 
 urlpatterns = [
-    # Family web app
+    # Web app
     path("", RedirectView.as_view(pattern_name="messages"), name="home"),
     path("messages/", views.messages_page, name="messages"),
     path("login/", auth_views.LoginView.as_view(redirect_authenticated_user=True), name="login"),

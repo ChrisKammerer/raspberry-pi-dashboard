@@ -37,7 +37,7 @@ class DashboardSettingsForm(forms.ModelForm):
 
 
 class MessageForm(forms.ModelForm):
-    """Send a message from the logged-in user to another family member."""
+    """Send a message from the logged-in user to another user."""
 
     class Meta:
         model = Message
