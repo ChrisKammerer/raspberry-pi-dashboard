@@ -35,20 +35,33 @@ make preview                # http://localhost:8080/dashboard.png
 
 ## Deploy: LXC (Debian/Ubuntu)
 
+Configuration on the LXC is split in two, both read by systemd:
+
+| File | Holds |
+| --- | --- |
+| `/etc/dashboard/dashboard.env` | Non-secret settings: paths, timezone, coordinates, panel size |
+| `/etc/dashboard/keys.env` | API keys and calendar ID only (mode 640, `root:dashboard`) |
+
+Your keys live in one place, `.env.dev` on your dev machine; `make push-secrets`
+copies them, plus the Google credentials and token, to the LXC over SSH.
+
 ```sh
+# on the LXC
 git clone <this repo> /opt/dashboard
-/opt/dashboard/deploy/lxc/install.sh        # first run creates /etc/dashboard/dashboard.env
-vim /etc/dashboard/dashboard.env
-cp google_calendar_secrets.json /etc/dashboard/
-cp token.pickle /var/lib/dashboard/ && chown dashboard: /var/lib/dashboard/token.pickle
-/opt/dashboard/deploy/lxc/install.sh        # installs and starts the timers
+/opt/dashboard/deploy/lxc/install.sh        # first run creates both env files
+vim /etc/dashboard/dashboard.env            # set coordinates/timezone
+
+# on your dev machine
+make push-secrets LXC=root@<lxc-host>       # writes keys.env, Google creds, token; runs fetchers
 ```
 
-Update later with `cd /opt/dashboard && git pull && deploy/lxc/install.sh`.
+Update later with `cd /opt/dashboard && git pull && deploy/lxc/install.sh`
+(it never overwrites existing env files). Rotate a key by editing `.env.dev` and
+re-running `make push-secrets`.
 
 The Google token has to be created on a machine with a browser: run
-`calendar-fetch` locally once, then copy `token.pickle` over. After that it
-refreshes itself.
+`make fetch` locally once to produce `token.pickle`. After that the LXC
+refreshes it itself.
 
 Check it: `systemctl list-timers 'dashboard-*'`, `journalctl -u 'dashboard-*'`,
 and `curl -I http://<lxc>:8080/dashboard.png`.

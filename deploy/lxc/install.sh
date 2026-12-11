@@ -30,6 +30,10 @@ if [[ ! -f "$CONF_DIR/dashboard.env" ]]; then
     install -m 640 -o root -g dashboard "$HERE/dashboard.env.example" "$CONF_DIR/dashboard.env"
     echo ">>> Edit $CONF_DIR/dashboard.env, then re-run this script."
 fi
+if [[ ! -f "$CONF_DIR/keys.env" ]]; then
+    install -m 640 -o root -g dashboard "$HERE/keys.env.example" "$CONF_DIR/keys.env"
+    echo ">>> Fill in $CONF_DIR/keys.env (or run 'make push-secrets' from your dev machine)."
+fi
 install -d -m 755 -o dashboard -g dashboard /var/lib/dashboard /var/lib/dashboard/out
 
 install -m 644 "$HERE"/systemd/*.service "$HERE"/systemd/*.timer /etc/systemd/system/

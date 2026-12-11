@@ -1,8 +1,8 @@
 """Central configuration, read from environment variables.
 
-In production (the LXC) systemd injects these via EnvironmentFile=.
-For local development, a `.env.{APP_ENV}` file (default `.env.dev`) in the
-working directory is loaded as a fallback; real env vars always win.
+In production (the LXC) systemd injects these from /etc/dashboard/dashboard.env
+and /etc/dashboard/keys.env. For local development, `.env.dev` in the working
+directory is loaded as a fallback; real env vars always win.
 """
 
 import os
@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
-load_dotenv(f".env.{os.getenv('APP_ENV', 'dev')}")
+load_dotenv(".env.dev")
 
 
 def get_env(name: str, default=None, required: bool = False):

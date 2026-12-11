@@ -4,6 +4,7 @@ config.py
 build
 *-info
 *.env*
+!*.env.example
 *.pickle
 *secrets.json
 *.db-shm

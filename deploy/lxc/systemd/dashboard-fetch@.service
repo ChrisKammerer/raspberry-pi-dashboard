@@ -8,6 +8,7 @@ Type=oneshot
 User=dashboard
 Group=dashboard
 EnvironmentFile=/etc/dashboard/dashboard.env
+EnvironmentFile=/etc/dashboard/keys.env
 StateDirectory=dashboard
 WorkingDirectory=/var/lib/dashboard
 ExecStart=/opt/dashboard/.venv/bin/%i-fetch
